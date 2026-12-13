@@ -1,0 +1,1566 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>账号与额度</title>
+  <script src="/preload.js"></script>
+  <style>
+    :root {
+      --aa-bg: var(--background, #141414);
+      --aa-fg: var(--foreground, #ebebeb);
+      --aa-text-2: color-mix(in srgb, var(--aa-fg) 76%, transparent);
+      --aa-text-3: color-mix(in srgb, var(--aa-fg) 60%, transparent);
+      --aa-card: var(--card, color-mix(in srgb, var(--aa-fg) 4.5%, var(--aa-bg)));
+      --aa-sec: var(--secondary, color-mix(in srgb, var(--aa-fg) 8%, var(--aa-bg)));
+      --aa-line: color-mix(in srgb, var(--aa-fg) 14%, transparent);
+      --aa-accent: #388bfd;
+      --aa-ok: #3fb950;
+      --aa-warn: #d29922;
+      --aa-danger: #f85149;
+      --aa-font: var(--agy-font-family, "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif);
+      --aa-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--aa-bg);
+      color: var(--aa-fg);
+      font-family: var(--aa-font);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      scrollbar-width: none;
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      border: 0;
+      background: transparent;
+      padding: 0;
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+    :focus-visible { outline: 2px solid var(--aa-accent); outline-offset: 1px; }
+
+    .app {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 0 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Sticky minimal header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      margin: 0 -12px;
+      padding: 10px 12px;
+      background: color-mix(in srgb, var(--aa-bg) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid color-mix(in srgb, var(--aa-line) 70%, transparent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .brand-icon {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      color: var(--aa-fg);
+    }
+    .brand-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: none;
+    }
+    .pill-btn {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--aa-fg);
+      background: color-mix(in srgb, var(--aa-fg) 6%, transparent);
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 10%, transparent);
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+    }
+    .pill-btn:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--aa-fg) 11%, transparent);
+      border-color: color-mix(in srgb, var(--aa-fg) 18%, transparent);
+    }
+    .pill-btn:active:not(:disabled) { transform: scale(0.97); }
+    .pill-btn.icon-only { width: 26px; padding: 0; justify-content: center; }
+    .pill-btn.primary {
+      background: var(--aa-fg);
+      color: var(--aa-bg);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .pill-btn.primary:hover:not(:disabled) { opacity: 0.88; background: var(--aa-fg); }
+    .pill-btn.is-active {
+      border-color: color-mix(in srgb, var(--aa-accent) 55%, transparent);
+      background: color-mix(in srgb, var(--aa-accent) 14%, transparent);
+      color: #60a5fa;
+    }
+
+    .ico { width: 13px; height: 13px; flex: none; }
+    .spin { animation: spin 0.85s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Notice / Restart Banner */
+    .banner {
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--aa-accent) 36%, var(--aa-line));
+      background: color-mix(in srgb, var(--aa-accent) 10%, var(--aa-bg));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .banner.warn {
+      border-color: color-mix(in srgb, var(--aa-warn) 42%, var(--aa-line));
+      background: color-mix(in srgb, var(--aa-warn) 10%, var(--aa-bg));
+    }
+    .banner.err {
+      border-color: color-mix(in srgb, var(--aa-danger) 42%, var(--aa-line));
+      background: color-mix(in srgb, var(--aa-danger) 10%, var(--aa-bg));
+    }
+    .banner[hidden] { display: none; }
+    .banner-text { min-width: 0; flex: 1; word-break: break-word; }
+
+    /* Collapsible drawers (Add / Proxy) */
+    .drawer {
+      border-radius: 10px;
+      border: 1px solid var(--aa-line);
+      background: var(--aa-card);
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drawer[hidden] { display: none; }
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px;
+      padding: 2.5px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--aa-fg) 5%, var(--aa-bg));
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 8%, transparent);
+    }
+    .seg-tab {
+      height: 26px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--aa-text-2);
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .seg-tab[aria-selected="true"] {
+      background: color-mix(in srgb, var(--aa-fg) 12%, var(--aa-bg));
+      color: var(--aa-fg);
+      font-weight: 600;
+    }
+    .drawer-pane[hidden] { display: none; }
+    .drawer-desc {
+      margin: 0;
+      font-size: 12px;
+      color: var(--aa-text-2);
+      line-height: 1.45;
+    }
+    .drawer-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .field {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--aa-line);
+      background: color-mix(in srgb, var(--aa-fg) 3%, var(--aa-bg));
+      color: var(--aa-fg);
+      font-size: 12px;
+      outline: none;
+    }
+    .field:focus { border-color: var(--aa-accent); }
+    textarea.field {
+      min-height: 68px;
+      resize: vertical;
+      font-family: var(--aa-mono);
+      font-size: 11.5px;
+    }
+
+    /* Hero active account card */
+    .hero {
+      border-radius: 12px;
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 13%, transparent);
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--aa-accent) 7%, var(--aa-card)) 0%,
+        var(--aa-card) 100%
+      );
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hero-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      flex: none;
+      object-fit: cover;
+      background: color-mix(in srgb, var(--aa-fg) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 14%, transparent);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--aa-fg);
+    }
+    .avatar-sm {
+      width: 26px;
+      height: 26px;
+      font-size: 11px;
+    }
+    .identity {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .acc-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .acc-email {
+      font-size: 12px;
+      color: var(--aa-text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tier-pill {
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 0 5px;
+      border-radius: 5px;
+      white-space: nowrap;
+      background: color-mix(in srgb, var(--aa-fg) 7%, transparent);
+      color: var(--aa-text-2);
+    }
+    .tier-pill.pro {
+      background: color-mix(in srgb, #4285f4 16%, transparent);
+      color: color-mix(in srgb, #4285f4 86%, var(--aa-fg, #fff));
+      font-weight: 600;
+    }
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--aa-ok);
+      white-space: nowrap;
+      flex: none;
+    }
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--aa-ok);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--aa-ok) 20%, transparent);
+    }
+
+    /* Quota blocks */
+    .quota-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 340px) {
+      .quota-grid { grid-template-columns: 1fr; }
+    }
+    .q-box {
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--aa-fg) 3.5%, var(--aa-bg));
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 8%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .q-box-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--aa-fg);
+      opacity: 0.92;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .q-ring-row {
+      display: grid;
+      grid-template-columns: 38px 36px 16px minmax(0, 1fr);
+      align-items: center;
+      column-gap: 6px;
+      font-size: 12px;
+      line-height: 1.35;
+      font-variant-numeric: tabular-nums;
+    }
+    .q-ring-row .q-win { color: var(--aa-text-2); font-size: 12px; white-space: nowrap; }
+    .q-ring-row .q-pct { font-weight: 500; color: var(--aa-fg); text-align: right; white-space: nowrap; }
+    .q-ring-row .q-ring-cell { display: flex; align-items: center; justify-content: center; }
+    .q-ring-row .q-reset {
+      font-size: 11.5px;
+      color: var(--aa-text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .q-cols {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 12px;
+    }
+    .q-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+    }
+    .q-col + .q-col {
+      border-left: 1px solid color-mix(in srgb, var(--aa-line) 75%, transparent);
+      padding-left: 12px;
+    }
+    .q-col-title {
+      font-size: 10.5px;
+      color: var(--aa-text-3);
+      margin-bottom: 1px;
+    }
+    .q-table-row {
+      display: grid;
+      grid-template-columns: 20px 33px 14px minmax(0, 1fr);
+      align-items: center;
+      column-gap: 5px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      font-variant-numeric: tabular-nums;
+    }
+    .q-table-row .q-win { font-size: 11.5px; color: var(--aa-text-2); white-space: nowrap; }
+    .q-table-row .q-pct { font-weight: 500; color: var(--aa-fg); text-align: right; white-space: nowrap; }
+    .q-table-row .q-ring-cell { display: flex; align-items: center; justify-content: center; }
+    .q-table-row .q-reset { font-size: 11.5px; color: var(--aa-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Section header & sort bar */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--aa-text-2);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .count-chip {
+      font-size: 11px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--aa-fg) 8%, transparent);
+      color: var(--aa-fg);
+      font-variant-numeric: tabular-nums;
+    }
+    .sort-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--aa-fg) 4.5%, transparent);
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 10%, transparent);
+    }
+    .sort-btn {
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: var(--aa-text-2);
+    }
+    .sort-btn[data-active="true"] {
+      background: color-mix(in srgb, var(--aa-fg) 12%, var(--aa-bg));
+      color: var(--aa-fg);
+      font-weight: 500;
+    }
+
+    /* Account cards */
+    .acc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .acc-card {
+      border-radius: 10px;
+      border: 1px solid var(--aa-line);
+      background: var(--aa-card);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .acc-card:hover {
+      border-color: color-mix(in srgb, var(--aa-fg) 22%, transparent);
+    }
+    .acc-card.is-active {
+      border-color: color-mix(in srgb, var(--aa-ok) 40%, var(--aa-line));
+    }
+    .acc-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+    .acc-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .acc-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: none;
+    }
+    .mini-btn {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--aa-fg);
+      background: color-mix(in srgb, var(--aa-fg) 7%, transparent);
+      transition: background 0.12s ease, opacity 0.12s ease;
+    }
+    .mini-btn:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--aa-fg) 13%, transparent);
+    }
+    .mini-btn.icon {
+      width: 24px;
+      padding: 0;
+      justify-content: center;
+      color: var(--aa-text-2);
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 10%, transparent);
+    }
+    .mini-btn.icon:hover:not(:disabled) {
+      color: var(--aa-fg);
+      background: color-mix(in srgb, var(--aa-fg) 14%, transparent);
+    }
+    .mini-btn.switch {
+      background: var(--aa-fg);
+      color: var(--aa-bg);
+      font-weight: 600;
+    }
+    .mini-btn.switch:hover:not(:disabled) { opacity: 0.86; background: var(--aa-fg); }
+    .mini-btn.danger-confirm {
+      background: color-mix(in srgb, var(--aa-danger) 18%, transparent);
+      color: #f87171;
+      border: 1px solid color-mix(in srgb, var(--aa-danger) 35%, transparent);
+    }
+
+    .mini-quota {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 10px;
+    }
+    .mq-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .mq-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .mq-label {
+      color: var(--aa-text-2);
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mq-val { font-weight: 600; }
+
+    .err-line {
+      font-size: 11px;
+      color: #f87171;
+      word-break: break-word;
+    }
+
+    .empty {
+      padding: 28px 14px;
+      border-radius: 10px;
+      border: 1px dashed var(--aa-line);
+      text-align: center;
+      color: var(--aa-text-2);
+      font-size: 12.5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Footer */
+    .footer {
+      padding-top: 6px;
+      border-top: 1px solid color-mix(in srgb, var(--aa-line) 65%, transparent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--aa-text-3);
+    }
+    .footer-link {
+      color: var(--aa-text-3);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .footer-link:hover { color: var(--aa-fg); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+          <circle cx="64" cy="64" r="46" stroke="currentColor" stroke-opacity="0.24" stroke-width="6"/>
+          <path d="M 31 32 A 46 46 0 0 1 97 32" stroke="#388BFD" stroke-width="7" stroke-linecap="round"/>
+          <circle cx="48" cy="52" r="10" fill="#388BFD"/>
+          <circle cx="80" cy="76" r="10" fill="currentColor" fill-opacity="0.9"/>
+        </svg>
+        <span class="brand-title">账号与额度</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-refresh-all" class="pill-btn icon-only" title="刷新全部账号额度" aria-label="刷新全部">
+          <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6"/><polyline points="13.5 2.5 13.5 5.2 10.8 5.2"/>
+          </svg>
+        </button>
+        <button id="btn-toggle-add" class="pill-btn primary">+ 添加</button>
+        <button id="btn-toggle-proxy" class="pill-btn icon-only" title="代理与设置" aria-label="设置">
+          <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="8" r="2.2"/>
+            <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="banner" class="banner" hidden>
+      <span id="banner-text" class="banner-text"></span>
+      <span id="banner-actions" class="drawer-row"></span>
+    </div>
+
+    <div id="cdp-card" class="banner" hidden>
+      <div class="banner-text">
+        <div style="font-weight:600">左下角快捷切号卡未启用</div>
+        <div class="drawer-desc">自动为 Antigravity 快捷方式补上调试端口参数并重启一次即可永久生效</div>
+      </div>
+      <span class="drawer-row">
+        <button id="btn-enable-dock" type="button" class="mini-btn switch">一键开启</button>
+        <button id="btn-dismiss-cdp" type="button" class="mini-btn icon" title="暂不提示" aria-label="关闭">×</button>
+      </span>
+    </div>
+
+    <!-- Add Account Drawer -->
+    <section id="drawer-add" class="drawer" hidden>
+      <div class="seg-tabs" role="tablist">
+        <button type="button" class="seg-tab" data-add-tab="oauth" aria-selected="true">浏览器授权</button>
+        <button type="button" class="seg-tab" data-add-tab="capture" aria-selected="false">收录当前号</button>
+        <button type="button" class="seg-tab" data-add-tab="import" aria-selected="false">Token 导入</button>
+      </div>
+
+      <div id="pane-oauth" class="drawer-pane">
+        <p class="drawer-desc">拉起浏览器选择要添加的 Google 账号并授权，授权后自动同步头像、套餐与 5h/周额度。</p>
+        <div class="drawer-row" style="margin-top:8px">
+          <button id="btn-oauth-start" type="button" class="pill-btn primary">打开浏览器授权</button>
+          <button id="btn-oauth-cancel" type="button" class="pill-btn" hidden>取消等待</button>
+        </div>
+        <div id="oauth-fallback" style="margin-top:8px" hidden>
+          <p class="drawer-desc" id="oauth-status-text">等待浏览器完成授权…</p>
+          <div class="drawer-row" style="margin-top:6px">
+            <input id="oauth-url-input" class="field" readonly style="flex:1;min-width:0" />
+            <button id="btn-copy-oauth" type="button" class="pill-btn">复制链接</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="pane-capture" class="drawer-pane" hidden>
+        <p class="drawer-desc">将当前 Antigravity 2.0 正在登录的 Google 账号保存到本地号池，防止切号后丢失原登录态。</p>
+        <div class="drawer-row" style="margin-top:8px">
+          <button id="btn-capture-now" type="button" class="pill-btn primary">立即收录当前账号</button>
+        </div>
+      </div>
+
+      <div id="pane-import" class="drawer-pane" hidden>
+        <p class="drawer-desc">粘贴 Refresh Token（每行一个 `1//...`）或包含 `refresh_token` 的 JSON。</p>
+        <textarea id="import-text" class="field" style="margin-top:6px" placeholder="1//0e..."></textarea>
+        <div class="drawer-row" style="margin-top:8px">
+          <button id="btn-import-submit" type="button" class="pill-btn primary">验证并导入</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Proxy Drawer -->
+    <section id="drawer-proxy" class="drawer" hidden>
+      <div class="drawer-row" style="justify-content:space-between">
+        <span style="font-weight:600;font-size:12.5px">网络代理设置</span>
+        <span id="proxy-detected-label" class="drawer-desc"></span>
+      </div>
+      <div class="seg-tabs" role="tablist">
+        <button type="button" class="seg-tab" data-proxy-mode="auto" aria-selected="true">跟随系统</button>
+        <button type="button" class="seg-tab" data-proxy-mode="direct" aria-selected="false">直连</button>
+        <button type="button" class="seg-tab" data-proxy-mode="custom" aria-selected="false">自定义</button>
+      </div>
+      <div id="proxy-custom-row" class="drawer-row" hidden>
+        <input id="proxy-custom-input" class="field" placeholder="http://127.0.0.1:7890" style="flex:1;min-width:0" />
+        <button id="btn-proxy-save" type="button" class="pill-btn primary">保存</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid color-mix(in srgb, var(--aa-line) 70%, transparent)">
+        <div class="drawer-row" style="justify-content:space-between">
+          <span style="font-weight:600;font-size:12px">自动同步频率</span>
+          <span class="drawer-desc">当前号每 30s 本地实时同步</span>
+        </div>
+        <div class="seg-tabs" style="grid-template-columns:repeat(5,minmax(0,1fr))" role="tablist">
+          <button type="button" class="seg-tab" data-sync-min="0" aria-selected="false">关</button>
+          <button type="button" class="seg-tab" data-sync-min="1" aria-selected="false">1分</button>
+          <button type="button" class="seg-tab" data-sync-min="3" aria-selected="true">3分</button>
+          <button type="button" class="seg-tab" data-sync-min="5" aria-selected="false">5分</button>
+          <button type="button" class="seg-tab" data-sync-min="10" aria-selected="false">10分</button>
+        </div>
+      </div>
+      <div class="drawer-row" style="justify-content:space-between;padding-top:8px;border-top:1px solid color-mix(in srgb, var(--aa-line) 70%, transparent)">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <span style="font-weight:600;font-size:12px">左下角账号卡</span>
+          <span id="dock-status-label" class="drawer-desc">检测中…</span>
+        </div>
+        <button id="btn-restart-with-args" type="button" class="pill-btn">带参数重启 Antigravity</button>
+      </div>
+    </section>
+
+    <!-- Active Account Hero -->
+    <section id="hero-root"></section>
+
+    <!-- Account Pool List -->
+    <section>
+      <div class="section-head">
+        <div class="section-title">
+          <span>账号池</span>
+          <span id="acc-count" class="count-chip">0</span>
+        </div>
+        <div class="sort-group">
+          <button type="button" class="sort-btn" data-sort="default" data-active="true">默认</button>
+          <button type="button" class="sort-btn" data-sort="gemini5h" data-active="false">Gemini 5h</button>
+          <button type="button" class="sort-btn" data-sort="geminiWeekly" data-active="false">Gemini 周</button>
+        </div>
+      </div>
+      <div id="list-root" class="acc-list" style="margin-top:7px"></div>
+    </section>
+
+    <footer class="footer">
+      <button id="footer-proxy-btn" type="button" class="footer-link" title="点击修改代理设置">
+        <span id="footer-proxy-text">代理检测中…</span>
+      </button>
+      <span id="footer-sync-text">未同步</span>
+    </footer>
+  </div>
+
+  <script>
+    const state = {
+      data: null,
+      busyRefresh: false,
+      busySwitchId: '',
+      confirmDeleteId: '',
+      editingAliasId: '',
+      oauthTimer: null,
+      activePollTimer: null,
+      fullSyncTimer: null,
+      lastFullSyncAt: 0,
+      cdpDismissed: false,
+      needsRestart: false,
+      banner: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, method = 'GET', body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null && method !== 'GET') {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(path, opts);
+      return res.json();
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[c]));
+    }
+
+    function formatCountdown(iso) {
+      if (!iso) return '未报告重置时间';
+      const target = Date.parse(iso);
+      if (!Number.isFinite(target)) return '未报告重置时间';
+      const diffSec = Math.floor((target - Date.now()) / 1000);
+      if (diffSec <= 0) return '即将刷新';
+      const days = Math.floor(diffSec / 86400);
+      const hours = Math.floor((diffSec % 86400) / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      if (days > 0) return `${days}天 ${hours}h 后重置`;
+      if (hours > 0) return `${hours}h ${mins}m 后重置`;
+      return `${Math.max(1, mins)}m 后重置`;
+    }
+
+    function healthClass(pct) {
+      if (pct === null || pct === undefined) return 'ok';
+      if (pct < 20) return 'low';
+      if (pct < 50) return 'warn';
+      return 'ok';
+    }
+
+    function pctText(bucket) {
+      if (!bucket || typeof bucket.remainingPct !== 'number') return '--';
+      return `${Math.round(bucket.remainingPct)}%`;
+    }
+
+    function tierBadge(tier) {
+      if (!tier) return '';
+      const lower = tier.toLowerCase();
+      const cls = (lower.includes('pro') || lower.includes('plus') || lower.includes('ultra')) ? 'tier-pill pro' : 'tier-pill';
+      return `<span class="${cls}">${esc(tier)}</span>`;
+    }
+
+    function avatarHtml(acc, small = false) {
+      const cls = small ? 'avatar avatar-sm' : 'avatar';
+      if (acc.picture) {
+        return `<img class="${cls}" src="${esc(acc.picture)}" alt="" referrerpolicy="no-referrer" />`;
+      }
+      const ch = (acc.alias || acc.name || acc.email || '?').trim().slice(0, 1).toUpperCase();
+      return `<div class="${cls}">${esc(ch)}</div>`;
+    }
+
+    function showBanner(text, kind = 'info', actions = []) {
+      state.banner = { text, kind, actions };
+      renderBanner();
+    }
+
+    function clearBanner() {
+      state.banner = null;
+      renderBanner();
+    }
+
+    function renderBanner() {
+      const el = $('banner');
+      if (!state.banner) {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      el.className = `banner${state.banner.kind === 'warn' ? ' warn' : state.banner.kind === 'err' ? ' err' : ''}`;
+      $('banner-text').textContent = state.banner.text;
+      const actRoot = $('banner-actions');
+      actRoot.innerHTML = '';
+      for (const act of state.banner.actions || []) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mini-btn${act.primary ? ' switch' : ''}`;
+        btn.textContent = act.label;
+        btn.onclick = act.onClick;
+        actRoot.appendChild(btn);
+      }
+    }
+
+    function formatCompactCountdown(iso) {
+      if (!iso) return '--';
+      const target = Date.parse(iso);
+      if (!Number.isFinite(target)) return '--';
+      const diffSec = Math.floor((target - Date.now()) / 1000);
+      if (diffSec <= 0) return '即将';
+      const days = Math.floor(diffSec / 86400);
+      const hours = Math.floor((diffSec % 86400) / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      if (days > 0) return `${days}d ${hours}h`;
+      if (hours > 0) return `${hours}h ${mins}m`;
+      return `${Math.max(1, mins)}m`;
+    }
+
+    function ringColor(pct) {
+      if (pct === null || pct === undefined) return 'color-mix(in srgb, var(--aa-fg) 18%, transparent)';
+      if (pct < 20) return '#e5534b';
+      if (pct < 50) return '#d4940a';
+      return '#4ea84e';
+    }
+
+    function makeRingSvg(pct) {
+      const circ = 40.84;
+      const clamped = pct === null || pct === undefined ? 0 : Math.max(0, Math.min(100, pct));
+      const offset = (circ * (1 - clamped / 100)).toFixed(2);
+      return `<svg width="13" height="13" viewBox="0 0 18 18" style="transform:rotate(-90deg);flex:none">`
+        + `<circle cx="9" cy="9" r="6.5" fill="none" stroke="color-mix(in srgb, var(--aa-fg) 18%, transparent)" stroke-width="2.4"/>`
+        + `<circle cx="9" cy="9" r="6.5" fill="none" stroke="${ringColor(pct)}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/>`
+        + `</svg>`;
+    }
+
+    function renderHeroBucket(label, bucket) {
+      const pct = bucket && typeof bucket.remainingPct === 'number' ? bucket.remainingPct : null;
+      const isIdle = pct !== null && pct >= 100 && !bucket?.description;
+      const resetText = isIdle ? '--' : formatCompactCountdown(bucket?.resetTime);
+      return `
+        <div class="q-ring-row">
+          <span class="q-win">${label}</span>
+          <span class="q-pct">${pctText(bucket)}</span>
+          <span class="q-ring-cell">${makeRingSvg(pct)}</span>
+          <span class="q-reset">${esc(resetText)}</span>
+        </div>`;
+    }
+
+    function renderHero(activeAcc) {
+      const root = $('hero-root');
+      if (!activeAcc) {
+        root.innerHTML = `
+          <div class="hero">
+            <div class="drawer-row" style="justify-content:space-between">
+              <div>
+                <div style="font-weight:600">尚未收录当前登录账号</div>
+                <div class="drawer-desc">点击右侧按钮收录当前 Antigravity 2.0 账号或授权新号</div>
+              </div>
+              <button type="button" class="pill-btn primary" onclick="captureCurrent()">收录当前号</button>
+            </div>
+          </div>`;
+        return;
+      }
+
+      const display = activeAcc.alias || activeAcc.name || activeAcc.email.split('@')[0];
+      const q = activeAcc.quota || {};
+      root.innerHTML = `
+        <div class="hero">
+          <div class="hero-head">
+            ${avatarHtml(activeAcc, false)}
+            <div class="identity">
+              <div class="name-line">
+                <span class="acc-name">${esc(display)}</span>
+                ${tierBadge(activeAcc.tier)}
+              </div>
+              <div class="acc-email">${esc(activeAcc.email)}</div>
+            </div>
+            <span class="live-badge"><span class="live-dot"></span>当前使用</span>
+          </div>
+          <div class="quota-grid">
+            <div class="q-box">
+              <div class="q-box-title">Gemini 模型</div>
+              ${renderHeroBucket('5小时', q.gemini?.h5)}
+              ${renderHeroBucket('每周', q.gemini?.weekly)}
+            </div>
+            <div class="q-box">
+              <div class="q-box-title">Claude &amp; GPT</div>
+              ${renderHeroBucket('5小时', q.claude?.h5)}
+              ${renderHeroBucket('每周', q.claude?.weekly)}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderMiniRingRow(winLabel, bucket) {
+      const pct = bucket && typeof bucket.remainingPct === 'number' ? bucket.remainingPct : null;
+      const isIdle = pct !== null && pct >= 100 && !bucket?.description;
+      const resetText = isIdle ? '--' : formatCompactCountdown(bucket?.resetTime);
+      return `
+        <div class="q-table-row">
+          <span class="q-win">${winLabel}</span>
+          <span class="q-pct">${pctText(bucket)}</span>
+          <span class="q-ring-cell">${makeRingSvg(pct)}</span>
+          <span class="q-reset">${esc(resetText)}</span>
+        </div>`;
+    }
+
+    function sortAccounts(list, sortBy) {
+      const arr = [...list];
+      const pctOf = (acc, path) => {
+        const b = path === 'h5' ? acc?.quota?.gemini?.h5 : acc?.quota?.gemini?.weekly;
+        return typeof b?.remainingPct === 'number' ? b.remainingPct : -1;
+      };
+      if (sortBy === 'gemini5h') {
+        arr.sort((a, b) => pctOf(b, 'h5') - pctOf(a, 'h5'));
+      } else if (sortBy === 'geminiWeekly') {
+        arr.sort((a, b) => pctOf(b, 'weekly') - pctOf(a, 'weekly'));
+      } else {
+        arr.sort((a, b) => Number(b.isActive) - Number(a.isActive) || (a.createdAt - b.createdAt));
+      }
+      return arr;
+    }
+
+    function renderList() {
+      const data = state.data;
+      const root = $('list-root');
+      const accounts = data?.accounts || [];
+      $('acc-count').textContent = String(accounts.length);
+
+      const sortBy = data?.settings?.sortBy || 'default';
+      document.querySelectorAll('.sort-btn').forEach((btn) => {
+        btn.dataset.active = String(btn.dataset.sort === sortBy);
+      });
+
+      if (accounts.length === 0) {
+        root.innerHTML = `
+          <div class="empty">
+            <div>号池还是空的</div>
+            <button type="button" class="pill-btn primary" onclick="toggleAddDrawer(true)">+ 添加第一个账号</button>
+          </div>`;
+        return;
+      }
+
+      const sorted = sortAccounts(accounts, sortBy);
+      root.innerHTML = sorted.map((acc) => {
+        const display = acc.alias || acc.name || acc.email.split('@')[0];
+        const q = acc.quota || {};
+        const isSwitching = state.busySwitchId === acc.id;
+        const isDelConfirm = state.confirmDeleteId === acc.id;
+        const isEditing = state.editingAliasId === acc.id;
+
+        return `
+          <div class="acc-card${acc.isActive ? ' is-active' : ''}">
+            <div class="acc-top">
+              <div class="acc-left">
+                ${avatarHtml(acc, true)}
+                <div class="identity">
+                  <div class="name-line">
+                    ${isEditing
+                      ? `<input class="field" id="alias-input-${esc(acc.id)}" value="${esc(acc.alias || acc.name || '')}" placeholder="输入备注名" style="height:22px;padding:2px 6px;font-size:12px" onkeydown="if(event.key==='Enter')saveAlias('${esc(acc.id)}');if(event.key==='Escape')cancelAlias()" />`
+                      : `<span class="acc-name">${esc(display)}</span>${tierBadge(acc.tier)}`
+                    }
+                  </div>
+                  <div class="acc-email">${esc(acc.email)}</div>
+                </div>
+              </div>
+              <div class="acc-actions">
+                ${isEditing
+                  ? `<button type="button" class="mini-btn switch" onclick="saveAlias('${esc(acc.id)}')">保存</button>
+                     <button type="button" class="mini-btn" onclick="cancelAlias()">取消</button>`
+                  : `
+                    ${acc.isActive
+                      ? `<span class="mini-btn" style="color:var(--aa-ok);cursor:default">使用中</span>`
+                      : `<button type="button" class="mini-btn switch" ${isSwitching ? 'disabled' : ''} onclick="switchAccount('${esc(acc.id)}')">${isSwitching ? '切换中…' : '切换'}</button>`
+                    }
+                    <button type="button" class="mini-btn icon" title="刷新额度" onclick="refreshOne('${esc(acc.id)}')">
+                      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6"/><polyline points="13.5 2.5 13.5 5.2 10.8 5.2"/></svg>
+                    </button>
+                    <button type="button" class="mini-btn icon" title="修改备注" onclick="startAlias('${esc(acc.id)}')">
+                      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5a1.8 1.8 0 0 1 2.5 2.5L5.5 13.5 2 14l.5-3.5Z"/></svg>
+                    </button>
+                    ${isDelConfirm
+                      ? `<button type="button" class="mini-btn danger-confirm" onclick="confirmDelete('${esc(acc.id)}')">确认移除</button>`
+                      : `<button type="button" class="mini-btn icon" title="移除账号" onclick="askDelete('${esc(acc.id)}')">
+                           <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.5 8.5h5l.5-8.5"/></svg>
+                         </button>`
+                    }
+                  `
+                }
+              </div>
+            </div>
+            <div class="q-cols">
+              <div class="q-col">
+                <div class="q-col-title">Gemini</div>
+                ${renderMiniRingRow('5h', q.gemini?.h5)}
+                ${renderMiniRingRow('周', q.gemini?.weekly)}
+              </div>
+              <div class="q-col">
+                <div class="q-col-title">Claude</div>
+                ${renderMiniRingRow('5h', q.claude?.h5)}
+                ${renderMiniRingRow('周', q.claude?.weekly)}
+              </div>
+            </div>
+            ${acc.lastError ? `<div class="err-line">${esc(acc.lastError)}</div>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    function renderFooter() {
+      const data = state.data;
+      if (!data) return;
+      const mode = data.settings?.proxyMode || 'auto';
+      const proxyLabel = data.effectiveProxy
+        ? `代理 ${data.effectiveProxy.replace(/^https?:\/\//, '')}`
+        : (mode === 'direct' ? '直连模式' : '未检测到系统代理');
+      $('footer-proxy-text').textContent = proxyLabel;
+      $('proxy-detected-label').textContent = data.detectedProxy
+        ? `系统代理: ${data.detectedProxy}`
+        : '未检测到系统代理';
+
+      document.querySelectorAll('[data-proxy-mode]').forEach((el) => {
+        el.setAttribute('aria-selected', String(el.dataset.proxyMode === mode));
+      });
+      $('proxy-custom-row').hidden = mode !== 'custom';
+      if (data.settings?.customProxy && !$('proxy-custom-input').value) {
+        $('proxy-custom-input').value = data.settings.customProxy;
+      }
+
+      document.querySelectorAll('[data-sync-min]').forEach((el) => {
+        const cur = Number(data.settings?.autoSyncMinutes ?? 3);
+        el.setAttribute('aria-selected', String(Number(el.dataset.syncMin) === cur));
+      });
+      const syncMin = Number(data.settings?.autoSyncMinutes ?? 3);
+      const d = new Date(data.serverTime || Date.now());
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      $('footer-sync-text').textContent = `${syncMin > 0 ? `自动 ${syncMin}m` : '手动'} · 同步于 ${hh}:${mm}:${ss}`;
+    }
+
+    async function triggerRestartApp(btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '正在重启…';
+      }
+      const res = await api('/api/restart-app', 'POST', {});
+      if (!res?.ok) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '重启 Antigravity 生效';
+        }
+        showBanner(res?.error || '重启失败，请手动重启 Antigravity', 'err', [{ label: '好', onClick: clearBanner }]);
+        return;
+      }
+      showBanner('正在关闭并重新启动 Antigravity，请稍候…', 'info', []);
+    }
+
+    async function triggerEnableDock(btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '正在配置并重启…';
+      }
+      const res = await api('/api/enable-dock', 'POST', {});
+      if (!res?.ok) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '一键开启';
+        }
+        showBanner(res?.error || '一键开启失败，请尝试手动重启', 'err', [{ label: '好', onClick: clearBanner }]);
+        return;
+      }
+      $('cdp-card').hidden = true;
+      showBanner('已补齐快捷方式参数，正在重启 Antigravity…', 'info', []);
+    }
+
+    function renderAll() {
+      const accounts = state.data?.accounts || [];
+      const activeAcc = accounts.find((a) => a.isActive) || null;
+      renderHero(activeAcc);
+      if (!state.editingAliasId) {
+        renderList();
+      }
+      renderFooter();
+
+      const dockStatus = state.data?.dockStatus || '';
+      const dockConnected = dockStatus === 'connected';
+      const showCdpCard = dockStatus && !dockConnected && dockStatus !== 'standalone' && !state.cdpDismissed;
+      $('cdp-card').hidden = !showCdpCard;
+      const dockLabel = $('dock-status-label');
+      const maintBtn = $('btn-restart-with-args');
+      if (dockLabel) {
+        dockLabel.textContent = dockConnected
+          ? '已启用'
+          : (dockStatus === 'standalone' ? '独立预览模式' : '未开启调试端口');
+        dockLabel.style.color = dockConnected ? 'var(--aa-ok)' : '';
+      }
+      if (maintBtn) {
+        maintBtn.textContent = dockConnected ? '带参数重启 Antigravity' : '一键开启并重启';
+        maintBtn.onclick = () => (dockConnected ? triggerRestartApp(maintBtn) : triggerEnableDock(maintBtn));
+      }
+      if (
+        state.data?.credEmail &&
+        state.data?.lsEmail &&
+        state.data.credEmail.toLowerCase() !== state.data.lsEmail.toLowerCase() &&
+        !state.banner
+      ) {
+        showBanner(
+          `已写入 ${state.data.credEmail} 登录凭据，当前窗口仍为 ${state.data.lsEmail}，点击重启生效`,
+          'warn',
+          [
+            {
+              label: '重启 Antigravity 生效',
+              primary: true,
+              onClick: (e) => triggerRestartApp(e?.currentTarget),
+            },
+            { label: '稍后手动重启', onClick: clearBanner },
+          ],
+        );
+      }
+    }
+
+    async function runFullRefresh({ silent = false } = {}) {
+      if (state.busyRefresh) return;
+      state.busyRefresh = true;
+      const svg = $('btn-refresh-all')?.querySelector('svg');
+      if (svg) svg.classList.add('spin');
+      try {
+        const res = await api('/api/refresh', 'POST', { all: true });
+        if (res.ok) {
+          state.lastFullSyncAt = Date.now();
+          state.data = res;
+          renderAll();
+        } else if (!silent) {
+          showBanner(res.error || '刷新失败', 'err');
+        }
+      } catch (err) {
+        if (!silent) {
+          showBanner(err?.message || '刷新失败', 'err');
+        }
+      } finally {
+        state.busyRefresh = false;
+        if (svg) svg.classList.remove('spin');
+      }
+    }
+
+    function clearAutoSyncTimers() {
+      if (state.activePollTimer) {
+        clearTimeout(state.activePollTimer);
+        state.activePollTimer = null;
+      }
+      if (state.fullSyncTimer) {
+        clearTimeout(state.fullSyncTimer);
+        state.fullSyncTimer = null;
+      }
+    }
+
+    function scheduleAutoSync() {
+      clearAutoSyncTimers();
+      const tickActive = async () => {
+        state.activePollTimer = null;
+        if (document.visibilityState === 'visible' && !state.busySwitchId) {
+          try {
+            const res = await api('/api/state', 'GET');
+            if (res?.ok) {
+              state.data = res;
+              renderAll();
+            }
+          } catch {}
+        }
+        state.activePollTimer = setTimeout(tickActive, 30_000);
+      };
+      state.activePollTimer = setTimeout(tickActive, 30_000);
+
+      const mins = Number(state.data?.settings?.autoSyncMinutes ?? 3);
+      if (mins > 0) {
+        const intervalMs = mins * 60_000;
+        const tickFull = async () => {
+          state.fullSyncTimer = null;
+          if (document.visibilityState === 'visible' && !state.busySwitchId) {
+            await runFullRefresh({ silent: true });
+          }
+          const curMins = Number(state.data?.settings?.autoSyncMinutes ?? 3);
+          if (curMins > 0) {
+            state.fullSyncTimer = setTimeout(tickFull, curMins * 60_000);
+          }
+        };
+        state.fullSyncTimer = setTimeout(tickFull, intervalMs);
+      }
+    }
+
+    async function loadState() {
+      const res = await api('/api/state', 'GET');
+      if (!res.ok) {
+        showBanner(res.error || '加载失败', 'err');
+        return;
+      }
+      state.data = res;
+      renderAll();
+
+      const accounts = res.accounts || [];
+      if (accounts.length > 0) {
+        const times = accounts.map((a) => Number(a?.quota?.updatedAt || 0));
+        const oldest = Math.min(...times);
+        if (!oldest || Date.now() - oldest > 60_000) {
+          void runFullRefresh({ silent: true });
+        } else {
+          state.lastFullSyncAt = oldest;
+        }
+      }
+      scheduleAutoSync();
+    }
+
+    window.captureCurrent = async () => {
+      const res = await api('/api/capture-current', 'POST', {});
+      if (!res.ok) {
+        showBanner(res.error || '收录当前账号失败', 'err');
+        return;
+      }
+      state.data = res;
+      renderAll();
+      showBanner(`已收录当前账号：${res.capturedEmail}`, 'info', [{ label: '知道了', onClick: clearBanner }]);
+    };
+
+    window.refreshOne = async (id) => {
+      const res = await api('/api/refresh', 'POST', { id });
+      if (!res.ok) {
+        showBanner(res.error || '刷新额度失败', 'err');
+        return;
+      }
+      state.data = res;
+      renderAll();
+    };
+
+    window.switchAccount = async (id) => {
+      state.busySwitchId = id;
+      renderList();
+      try {
+        const res = await api('/api/switch', 'POST', { id });
+        if (!res.ok) {
+          showBanner(res.error || '切换失败', 'err');
+          return;
+        }
+        state.data = res;
+        renderAll();
+        const sw = res.switchResult || {};
+        if (sw.hotReloaded) {
+          showBanner(sw.message, 'info', [{ label: '好', onClick: clearBanner }]);
+        } else {
+          showBanner(
+            sw.message || '已写入新账号凭据，若会话仍沿用旧账号请重启 Antigravity 生效',
+            'warn',
+            [
+              {
+                label: '重启 Antigravity 生效',
+                primary: true,
+                onClick: (e) => triggerRestartApp(e?.currentTarget),
+              },
+              { label: '稍后手动重启', onClick: clearBanner },
+            ],
+          );
+        }
+      } finally {
+        state.busySwitchId = '';
+        renderList();
+      }
+    };
+
+    window.startAlias = (id) => {
+      state.editingAliasId = id;
+      state.confirmDeleteId = '';
+      renderList();
+      setTimeout(() => {
+        const inp = $(`alias-input-${id}`);
+        if (inp) { inp.focus(); inp.select(); }
+      }, 20);
+    };
+
+    window.cancelAlias = () => {
+      state.editingAliasId = '';
+      renderList();
+    };
+
+    window.saveAlias = async (id) => {
+      const inp = $(`alias-input-${id}`);
+      const alias = inp ? inp.value : '';
+      state.editingAliasId = '';
+      const res = await api('/api/account/update', 'POST', { id, alias });
+      if (res.ok) {
+        state.data = res;
+        renderAll();
+      }
+    };
+
+    window.askDelete = (id) => {
+      state.confirmDeleteId = id;
+      setTimeout(() => {
+        if (state.confirmDeleteId === id) {
+          state.confirmDeleteId = '';
+          renderList();
+        }
+      }, 4000);
+      renderList();
+    };
+
+    window.confirmDelete = async (id) => {
+      state.confirmDeleteId = '';
+      const res = await api('/api/account/delete', 'POST', { id });
+      if (res.ok) {
+        state.data = res;
+        renderAll();
+      }
+    };
+
+    window.toggleAddDrawer = (forceOpen) => {
+      const d = $('drawer-add');
+      const next = forceOpen !== undefined ? !forceOpen : !d.hidden;
+      d.hidden = next;
+      if (!next) $('drawer-proxy').hidden = true;
+      $('btn-toggle-add').classList.toggle('is-active', !d.hidden);
+      $('btn-toggle-proxy').classList.toggle('is-active', !$('drawer-proxy').hidden);
+    };
+
+    function toggleProxyDrawer() {
+      const d = $('drawer-proxy');
+      d.hidden = !d.hidden;
+      if (!d.hidden) $('drawer-add').hidden = true;
+      $('btn-toggle-proxy').classList.toggle('is-active', !d.hidden);
+      $('btn-toggle-add').classList.toggle('is-active', !$('drawer-add').hidden);
+    }
+
+    function stopOAuthPolling() {
+      if (state.oauthTimer) {
+        clearInterval(state.oauthTimer);
+        state.oauthTimer = null;
+      }
+    }
+
+    function startOAuthPolling() {
+      stopOAuthPolling();
+      state.oauthTimer = setInterval(async () => {
+        const res = await api('/api/oauth/status', 'GET');
+        const oa = res.oauth || {};
+        if (oa.state === 'success' || res.accounts) {
+          stopOAuthPolling();
+          $('oauth-fallback').hidden = true;
+          $('btn-oauth-cancel').hidden = true;
+          $('btn-oauth-start').disabled = false;
+          if (res.accounts) {
+            state.data = res;
+            renderAll();
+          } else {
+            await loadState();
+          }
+          toggleAddDrawer(false);
+          showBanner(`已授权并添加账号 ${oa.email || ''}`, 'info', [{ label: '好', onClick: clearBanner }]);
+        } else if (oa.state === 'error' || oa.state === 'cancelled') {
+          stopOAuthPolling();
+          $('oauth-fallback').hidden = true;
+          $('btn-oauth-cancel').hidden = true;
+          $('btn-oauth-start').disabled = false;
+          if (oa.state === 'error') showBanner(oa.error || '浏览器授权失败', 'err');
+        }
+      }, 1400);
+    }
+
+    // Event bindings
+    $('btn-toggle-add').onclick = () => toggleAddDrawer();
+    $('btn-toggle-proxy').onclick = toggleProxyDrawer;
+    $('footer-proxy-btn').onclick = toggleProxyDrawer;
+    $('btn-enable-dock').onclick = () => triggerEnableDock($('btn-enable-dock'));
+    $('btn-dismiss-cdp').onclick = () => {
+      state.cdpDismissed = true;
+      $('cdp-card').hidden = true;
+    };
+
+    $('btn-refresh-all').onclick = () => runFullRefresh({ silent: false });
+
+    document.querySelectorAll('[data-sync-min]').forEach((btn) => {
+      btn.onclick = async () => {
+        const mins = Number(btn.dataset.syncMin);
+        const res = await api('/api/settings', 'POST', { autoSyncMinutes: mins });
+        if (res.ok) {
+          state.data = res;
+          renderAll();
+          scheduleAutoSync();
+        }
+      };
+    });
+
+    const onReturnActive = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await api('/api/state', 'GET');
+        if (res?.ok) {
+          state.data = res;
+          renderAll();
+        }
+      } catch {}
+      const mins = Number(state.data?.settings?.autoSyncMinutes ?? 3);
+      if (mins > 0 && Date.now() - state.lastFullSyncAt > 60_000) {
+        void runFullRefresh({ silent: true });
+      }
+    };
+    document.addEventListener('visibilitychange', onReturnActive);
+    window.addEventListener('focus', onReturnActive);
+
+    document.querySelectorAll('[data-add-tab]').forEach((btn) => {
+      btn.onclick = () => {
+        const tab = btn.dataset.addTab;
+        document.querySelectorAll('[data-add-tab]').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+        $('pane-oauth').hidden = tab !== 'oauth';
+        $('pane-capture').hidden = tab !== 'capture';
+        $('pane-import').hidden = tab !== 'import';
+      };
+    });
+
+    $('btn-oauth-start').onclick = async () => {
+      $('btn-oauth-start').disabled = true;
+      const res = await api('/api/oauth/start', 'POST', {});
+      if (!res.ok) {
+        $('btn-oauth-start').disabled = false;
+        showBanner(res.error || '启动浏览器授权失败', 'err');
+        return;
+      }
+      $('oauth-url-input').value = res.oauth?.authUrl || '';
+      $('oauth-fallback').hidden = false;
+      $('btn-oauth-cancel').hidden = false;
+      startOAuthPolling();
+    };
+
+    $('btn-oauth-cancel').onclick = async () => {
+      stopOAuthPolling();
+      await api('/api/oauth/cancel', 'POST', {});
+      $('oauth-fallback').hidden = true;
+      $('btn-oauth-cancel').hidden = true;
+      $('btn-oauth-start').disabled = false;
+    };
+
+    $('btn-copy-oauth').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($('oauth-url-input').value);
+        $('btn-copy-oauth').textContent = '已复制';
+        setTimeout(() => { $('btn-copy-oauth').textContent = '复制链接'; }, 1500);
+      } catch {
+        $('oauth-url-input').select();
+      }
+    };
+
+    $('btn-capture-now').onclick = window.captureCurrent;
+
+    $('btn-import-submit').onclick = async () => {
+      const text = $('import-text').value;
+      $('btn-import-submit').disabled = true;
+      try {
+        const res = await api('/api/import', 'POST', { text });
+        if (!res.ok) {
+          showBanner(res.error || '导入失败', 'err');
+          return;
+        }
+        state.data = res;
+        renderAll();
+        const ir = res.importResult || {};
+        if (ir.imported?.length) {
+          $('import-text').value = '';
+          toggleAddDrawer(false);
+          showBanner(`成功导入 ${ir.imported.length} 个账号：${ir.imported.join(', ')}`, 'info', [{ label: '好', onClick: clearBanner }]);
+        } else {
+          showBanner((ir.errors && ir.errors[0]) || '未导入任何账号', 'err');
+        }
+      } finally {
+        $('btn-import-submit').disabled = false;
+      }
+    };
+
+    document.querySelectorAll('[data-proxy-mode]').forEach((btn) => {
+      btn.onclick = async () => {
+        const mode = btn.dataset.proxyMode;
+        const res = await api('/api/settings', 'POST', {
+          proxyMode: mode,
+          customProxy: $('proxy-custom-input').value,
+        });
+        if (res.ok) {
+          state.data = res;
+          renderAll();
+        }
+      };
+    });
+
+    $('btn-proxy-save').onclick = async () => {
+      const res = await api('/api/settings', 'POST', {
+        proxyMode: 'custom',
+        customProxy: $('proxy-custom-input').value,
+      });
+      if (res.ok) {
+        state.data = res;
+        renderAll();
+        $('drawer-proxy').hidden = true;
+        $('btn-toggle-proxy').classList.remove('is-active');
+      }
+    };
+
+    document.querySelectorAll('.sort-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        const res = await api('/api/settings', 'POST', { sortBy: btn.dataset.sort });
+        if (res.ok) {
+          state.data = res;
+          renderAll();
+        }
+      };
+    });
+
+    loadState();
+  </script>
+</body>
+</html>

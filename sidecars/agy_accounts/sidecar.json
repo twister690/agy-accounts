@@ -1,0 +1,20 @@
+{
+  "command": "node",
+  "args": [
+    "server.mjs"
+  ],
+  "display_name": "账号与额度",
+  "description": "在侧边栏管理多个 Google 账号、实时查看 Gemini / Claude 5h 与周额度并一键切换登录态",
+  "has_web_ui": true,
+  "restart_policy": "always",
+  "ui_config": {
+    "display_name": "账号与额度",
+    "views": [
+      {
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "path": "/",
+        "title": "账号与额度"
+      }
+    ]
+  }
+}

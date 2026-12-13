@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="agyOrbGrad" x1="20" y1="20" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#388BFD"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer orbital ring with ~10% margin -->
+  <circle cx="64" cy="64" r="46" stroke="currentColor" stroke-opacity="0.22" stroke-width="5"/>
+  <path d="M 31 32 A 46 46 0 0 1 97 32" stroke="url(#agyOrbGrad)" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 97 96 A 46 46 0 0 1 31 96" stroke="currentColor" stroke-opacity="0.78" stroke-width="6" stroke-linecap="round"/>
+  <!-- Dual-node swap emblem -->
+  <circle cx="48" cy="52" r="10" fill="url(#agyOrbGrad)"/>
+  <circle cx="80" cy="76" r="10" fill="currentColor" fill-opacity="0.88"/>
+  <!-- Swap arrows -->
+  <path d="M 62 46 H 82 L 75 39" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 66 82 H 46 L 53 89" stroke="url(#agyOrbGrad)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

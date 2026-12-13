@@ -1,0 +1,6 @@
+*.zip
+*.log
+vault.json
+node_modules/
+.DS_Store
+Thumbs.db
