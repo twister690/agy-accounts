@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,12 +15,22 @@ import { readVault, updateAccount, upsertAccount } from './vault.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WINCRED_PS1 = join(__dirname, 'wincred.ps1');
+const UNIFIED_SESSION_FLAG = join(homedir(), '.gemini', 'antigravity-unified-session');
 
-function runWinCred(action, stdinText = '') {
+function syncUnifiedSessionFlag(isUnified) {
+  if (isUnified) {
+    mkdirSync(dirname(UNIFIED_SESSION_FLAG), { recursive: true });
+    writeFileSync(UNIFIED_SESSION_FLAG, '', 'utf8');
+  } else if (existsSync(UNIFIED_SESSION_FLAG)) {
+    unlinkSync(UNIFIED_SESSION_FLAG);
+  }
+}
+
+function runWinCred(action, stdinText = '', slot = 'legacy') {
   return new Promise((resolve, reject) => {
     const child = execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', WINCRED_PS1, action],
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', WINCRED_PS1, action, slot],
       { encoding: 'utf8', windowsHide: true, timeout: 12_000, maxBuffer: 2 * 1024 * 1024 },
       (err, stdout, stderr) => {
         if (err) {
@@ -38,19 +48,24 @@ function runWinCred(action, stdinText = '') {
 }
 
 export async function readNativeCredential() {
-  const raw = await runWinCred('read');
-  const trimmed = raw.replace(/^\uFEFF/, '').trim();
-  if (!trimmed || trimmed === '{}') return null;
-  try {
-    const parsed = JSON.parse(trimmed);
-    return parsed?.token ? parsed : null;
-  } catch {
-    return null;
+  const preferUnified = existsSync(UNIFIED_SESSION_FLAG);
+  const order = preferUnified ? ['unified', 'legacy'] : ['legacy', 'unified'];
+  for (const slot of order) {
+    try {
+      const raw = await runWinCred('read', '', slot);
+      const trimmed = raw.replace(/^\uFEFF/, '').trim();
+      if (!trimmed || trimmed === '{}') continue;
+      const parsed = JSON.parse(trimmed);
+      if (parsed?.token) {
+        return { ...parsed, _slot: slot };
+      }
+    } catch {}
   }
+  return null;
 }
 
-export async function writeNativeCredential(credObj) {
-  const out = await runWinCred('write', JSON.stringify(credObj));
+export async function writeNativeCredential(credObj, slot = 'legacy') {
+  const out = await runWinCred('write', JSON.stringify(credObj), slot);
   let parsed = null;
   try {
     parsed = JSON.parse(out.trim());
@@ -60,6 +75,7 @@ export async function writeNativeCredential(credObj) {
   if (!parsed?.ok) {
     throw new Error(parsed?.error || '写入 Windows 凭据失败');
   }
+  syncUnifiedSessionFlag(slot === 'unified');
   return true;
 }
 
@@ -115,12 +131,14 @@ export async function captureCurrentAccount(proxyUrl = '') {
     throw new Error('无法识别当前账号邮箱');
   }
 
+  const oauthClient = (nativeCred.unified || nativeCred._slot === 'unified') ? 'unified' : 'legacy';
   const expiryMs = nativeCred.token.expiry ? Date.parse(nativeCred.token.expiry) : 0;
   return upsertAccount({
     email,
     name,
     picture,
     tier,
+    oauthClient,
     accessToken: nativeCred.token.access_token || '',
     refreshToken: nativeCred.token.refresh_token || '',
     expiryIso: nativeCred.token.expiry || '',
@@ -139,8 +157,9 @@ async function ensureFreshAccessToken(acc, proxyUrl = '') {
   if (!acc.refreshToken) {
     throw new Error('缺少 Refresh Token，请重新授权');
   }
-  const refreshed = await refreshAccessToken(acc.refreshToken, proxyUrl);
+  const refreshed = await refreshAccessToken(acc.refreshToken, proxyUrl, acc.oauthClient || '');
   return updateAccount(acc.id, {
+    oauthClient: refreshed.oauthClient,
     accessToken: refreshed.accessToken,
     refreshToken: refreshed.refreshToken,
     expiryIso: refreshed.expiryIso,
@@ -214,6 +233,8 @@ export async function switchToAccount(accountId, proxyUrl = '') {
 
   const fresh = await ensureFreshAccessToken(target, proxyUrl);
   const targetEmailNorm = fresh.email.toLowerCase();
+  const isUnified = fresh.oauthClient === 'unified';
+  const slot = isUnified ? 'unified' : 'legacy';
   const makePayload = () => ({
     token: {
       access_token: fresh.accessToken,
@@ -223,12 +244,13 @@ export async function switchToAccount(accountId, proxyUrl = '') {
       expires_in: fresh.expiresIn || 3599,
     },
     auth_method: 'consumer',
+    ...(isUnified ? { unified: true } : {}),
     id_token_email: fresh.email,
     writer_id: crypto.randomBytes(32).toString('base64url'),
   });
 
   // Stage 1: Write credential + trigger LS syncWithStoredToken via GetAuthStatus / HasAuthToken
-  await writeNativeCredential(makePayload());
+  await writeNativeCredential(makePayload(), slot);
   await Promise.all([
     callLocalLsRpc('GetAuthStatus', {}, 8000),
     callLocalLsRpc('HasAuthToken', {}, 5000),
@@ -254,7 +276,7 @@ export async function switchToAccount(accountId, proxyUrl = '') {
   // Stage 2: Fallback hot-reload via AuthLogout -> immediate CredWrite -> GetAuthStatus
   if (!hotReloaded) {
     await callLocalLsRpc('AuthLogout', {}, 8000);
-    await writeNativeCredential(makePayload());
+    await writeNativeCredential(makePayload(), slot);
     await callLocalLsRpc('GetAuthStatus', {}, 10_000);
 
     for (let i = 0; i < 8; i++) {
@@ -320,6 +342,7 @@ export async function importAccountsFromText(text, proxyUrl = '') {
         name: user.name,
         picture: user.picture,
         tier: remote?.tier || '',
+        oauthClient: tok.oauthClient || '',
         accessToken: tok.accessToken,
         refreshToken: tok.refreshToken,
         expiryIso: tok.expiryIso,

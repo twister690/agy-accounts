@@ -37,7 +37,7 @@ irm https://raw.githubusercontent.com/twister690/agy-accounts/main/install.ps1 |
 
 ### 方式二：下载 Release 压缩包
 
-1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载 `agy-accounts-v1.0.0.zip`。
+1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载最新版压缩包（如 `agy-accounts-v1.0.1.zip`）。
 2. 解压后将 `agy-accounts` 文件夹放入 `%USERPROFILE%\.gemini\config\plugins\agy-accounts`。
 3. 在 Antigravity 插件列表启用 **AGY Accounts**。
 
@@ -55,7 +55,7 @@ git clone https://github.com/twister690/agy-accounts.git "$env:USERPROFILE\.gemi
 
 ## 隐私与本地存储
 
-- 所有账号配置与刷新令牌仅保存在本机 `%USERPROFILE%\.gemini\config\agy-accounts\vault.json` 与 Windows 凭据管理器（`gemini:antigravity`）。
+- 所有账号配置与刷新令牌仅保存在本机 `%USERPROFILE%\.gemini\config\agy-accounts\vault.json` 与 Windows 凭据管理器（`gemini:antigravity` / `gemini:antigravity-unified`）。
 - 请求仅直连 Google OAuth / Cloud Code 接口及本机 Antigravity 进程，无任何第三方服务器中转或遥测上报。
 
 ## 目录结构
@@ -79,6 +79,15 @@ agy-accounts/
 └─ ui/
    └─ app.html                 # 右侧边栏「账号与额度」完整管理面板
 ```
+
+## 更新日志
+
+### v1.0.1 (2026-12-16)
+- 适配 Antigravity `2.41.1` 双槽位凭据存储（`gemini:antigravity-unified` + `~/.gemini/antigravity-unified-session` 标记文件）。
+- 支持新版 Unified OAuth Client 与旧版 Legacy Client 自动识别与回退刷新，已有老账号无需重新授权即可继续无重启热切换，新授权账号默认走新版 Unified 流程。
+
+### v1.0.0 (2026-12-13)
+- 首个正式版本：左下角融合账号卡片（Google 蓝订阅标签 + 2×2 Gemini 彩环 / Claude 橙环）、276px 紧凑浮层、右侧边栏完整管理面板、无重启热切换及切号确认弹窗自动跳过。
 
 ## 适用环境
 

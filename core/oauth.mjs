@@ -3,8 +3,16 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { httpRequest } from './proxy.mjs';
 
-const OAUTH_CLIENT_ID = '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com';
-const OAUTH_CLIENT_SECRET = ['GOCSPX', 'K58FWR486LdLJ1mLB8sXC4z6qDAf'].join('-');
+const OAUTH_CLIENTS = {
+  unified: {
+    id: '884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com',
+    secret: ['GOCSPX', '9YQWpF7RWDC0QTdj', 'YxKMwR0ZtsX'].join('-'),
+  },
+  legacy: {
+    id: '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com',
+    secret: ['GOCSPX', 'K58FWR486LdLJ1mLB8sXC4z6qDAf'].join('-'),
+  },
+};
 const OAUTH_SCOPES = [
   'openid',
   'email',
@@ -72,44 +80,58 @@ export function normalizeQuotaGroups(groups) {
   return result;
 }
 
-export async function refreshAccessToken(refreshToken, proxyUrl = '') {
+export async function refreshAccessToken(refreshToken, proxyUrl = '', preferredClient = '') {
   if (!refreshToken) throw new Error('缺少 Refresh Token');
-  const form = new URLSearchParams({
-    client_id: OAUTH_CLIENT_ID,
-    client_secret: OAUTH_CLIENT_SECRET,
-    refresh_token: refreshToken,
-    grant_type: 'refresh_token',
-  }).toString();
+  const order = preferredClient === 'unified' ? ['unified', 'legacy'] : ['legacy', 'unified'];
+  let lastErrMsg = '';
 
-  const res = await httpRequest(OAUTH_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form,
-    proxyUrl,
-    timeoutMs: 15_000,
-  });
+  for (let i = 0; i < order.length; i++) {
+    const clientKey = order[i];
+    const client = OAUTH_CLIENTS[clientKey];
+    const form = new URLSearchParams({
+      client_id: client.id,
+      client_secret: client.secret,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    }).toString();
 
-  if (!res.ok || !res.json?.access_token) {
-    const errMsg = res.json?.error_description || res.json?.error || `HTTP ${res.status}`;
-    throw new Error(`刷新 Token 失败: ${errMsg}`);
+    const res = await httpRequest(OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form,
+      proxyUrl,
+      timeoutMs: 15_000,
+    });
+
+    if (res.ok && res.json?.access_token) {
+      const expiresIn = Number(res.json.expires_in) || 3599;
+      const expiryDate = new Date(Date.now() + expiresIn * 1000);
+      return {
+        accessToken: res.json.access_token,
+        refreshToken: res.json.refresh_token || refreshToken,
+        expiresIn,
+        expiryIso: formatIsoOffset(expiryDate),
+        expiryMs: expiryDate.getTime(),
+        oauthClient: clientKey,
+      };
+    }
+
+    lastErrMsg = res.json?.error_description || res.json?.error || `HTTP ${res.status}`;
+    const canFallback = (res.status === 400 || res.status === 401) && i < order.length - 1;
+    if (!canFallback) {
+      throw new Error(`刷新 Token 失败: ${lastErrMsg}`);
+    }
   }
 
-  const expiresIn = Number(res.json.expires_in) || 3599;
-  const expiryDate = new Date(Date.now() + expiresIn * 1000);
-  return {
-    accessToken: res.json.access_token,
-    refreshToken: res.json.refresh_token || refreshToken,
-    expiresIn,
-    expiryIso: formatIsoOffset(expiryDate),
-    expiryMs: expiryDate.getTime(),
-  };
+  throw new Error(`刷新 Token 失败: ${lastErrMsg || '未知错误'}`);
 }
 
-export async function exchangeAuthCode(code, redirectUri, proxyUrl = '') {
+export async function exchangeAuthCode(code, redirectUri, proxyUrl = '', clientKey = 'unified') {
+  const client = OAUTH_CLIENTS[clientKey] || OAUTH_CLIENTS.unified;
   const form = new URLSearchParams({
     code,
-    client_id: OAUTH_CLIENT_ID,
-    client_secret: OAUTH_CLIENT_SECRET,
+    client_id: client.id,
+    client_secret: client.secret,
     redirect_uri: redirectUri,
     grant_type: 'authorization_code',
   }).toString();
@@ -135,6 +157,7 @@ export async function exchangeAuthCode(code, redirectUri, proxyUrl = '') {
     expiresIn,
     expiryIso: formatIsoOffset(expiryDate),
     expiryMs: expiryDate.getTime(),
+    oauthClient: clientKey,
   };
 }
 
@@ -369,7 +392,7 @@ export async function startBrowserOAuthFlow({ proxyUrl = '', onSuccess }) {
 
       const addr = server.address();
       const redirectUri = `http://127.0.0.1:${addr.port}/oauth-callback`;
-      const tokens = await exchangeAuthCode(code, redirectUri, proxyUrl);
+      const tokens = await exchangeAuthCode(code, redirectUri, proxyUrl, 'unified');
       if (!tokens.refreshToken) {
         throw new Error('未获取到 Refresh Token，请在授权页勾选全部权限后重试');
       }
@@ -386,6 +409,7 @@ export async function startBrowserOAuthFlow({ proxyUrl = '', onSuccess }) {
         name: user.name,
         picture: user.picture,
         tier: quotaResult?.tier || '',
+        oauthClient: tokens.oauthClient || 'unified',
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
         expiryIso: tokens.expiryIso,
@@ -416,7 +440,7 @@ export async function startBrowserOAuthFlow({ proxyUrl = '', onSuccess }) {
   const addr = server.address();
   const redirectUri = `http://127.0.0.1:${addr.port}/oauth-callback`;
   const params = new URLSearchParams({
-    client_id: OAUTH_CLIENT_ID,
+    client_id: OAUTH_CLIENTS.unified.id,
     redirect_uri: redirectUri,
     response_type: 'code',
     scope: OAUTH_SCOPES,

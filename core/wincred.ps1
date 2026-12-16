@@ -1,7 +1,10 @@
 param(
   [Parameter(Mandatory=$true, Position=0)]
   [ValidateSet('read', 'write')]
-  [string]$Action
+  [string]$Action,
+  [Parameter(Mandatory=$false, Position=1)]
+  [ValidateSet('legacy', 'unified')]
+  [string]$Slot = 'legacy'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -90,8 +93,13 @@ public static class WinCredNative {
 
 Add-Type -TypeDefinition $cs -Language CSharp | Out-Null
 
-$targetName = 'gemini:antigravity'
-$userName = 'antigravity'
+if ($Slot -eq 'unified') {
+  $targetName = 'gemini:antigravity-unified'
+  $userName = 'antigravity-unified'
+} else {
+  $targetName = 'gemini:antigravity'
+  $userName = 'antigravity'
+}
 
 if ($Action -eq 'read') {
   $raw = [WinCredNative]::ReadTarget($targetName)
