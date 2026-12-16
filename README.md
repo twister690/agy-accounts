@@ -2,6 +2,12 @@
 
 Antigravity 2.0 原生多 Google 账号管理与实时额度监控插件（Windows）。无需安装外部桌面客户端，直接在 Antigravity 左下角与右侧边栏查看 Gemini / Claude 5h 与周额度，并一键热切换当前登录态。
 
+## 效果预览
+
+| 左下角融合卡片 & 紧凑浮层 | 右侧边栏完整面板 |
+| :---: | :---: |
+| <img src="docs/preview-dock.png" alt="左下角融合卡片与紧凑浮层" width="280" /> | <img src="docs/preview-panel.png" alt="右侧边栏完整面板" width="340" /> |
+
 ## 核心特性
 
 - **左下角原生融合账号卡片**
