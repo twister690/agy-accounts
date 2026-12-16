@@ -37,7 +37,7 @@ irm https://raw.githubusercontent.com/twister690/agy-accounts/main/install.ps1 |
 
 ### 方式二：下载 Release 压缩包
 
-1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载最新版压缩包（如 `agy-accounts-v1.0.1.zip`）。
+1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载最新版压缩包（如 `agy-accounts-v1.0.2.zip`）。
 2. 解压后将 `agy-accounts` 文件夹放入 `%USERPROFILE%\.gemini\config\plugins\agy-accounts`。
 3. 在 Antigravity 插件列表启用 **AGY Accounts**。
 
@@ -81,6 +81,10 @@ agy-accounts/
 ```
 
 ## 更新日志
+
+### v1.0.2 (2026-12-16)
+- 修复 Antigravity `2.41.1` 新版 Unified OAuth Token 刷新配额报 `#3501`（`You do not have a valid license of this product`）的问题。
+- 配额与订阅查询切换至新接口 `aicode.googleapis.com/v1alpha:fetchQuotaStatus` 与 `fetchLicenses`（兼容 `refreshWindowLabel` 字段并保留旧接口兜底），Unified 与 Legacy 账号均可正常刷新。
 
 ### v1.0.1 (2026-12-16)
 - 适配 Antigravity `2.41.1` 双槽位凭据存储（`gemini:antigravity-unified` + `~/.gemini/antigravity-unified-session` 标记文件）。

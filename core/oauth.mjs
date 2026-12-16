@@ -30,7 +30,9 @@ const USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo';
 const QUOTA_URL = 'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary';
 const AVAILABLE_MODELS_URL = 'https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels';
 const LOAD_CODE_ASSIST_URL = 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist';
-const CLOUDCODE_USER_AGENT = 'antigravity/2.25.0 (aidev_client; os_type=windows; arch=amd64; cl=1003475615)';
+const AICODE_QUOTA_URL = 'https://aicode.googleapis.com/v1alpha:fetchQuotaStatus';
+const AICODE_LICENSES_URL = 'https://aicode.googleapis.com/v1alpha:fetchLicenses';
+const CLOUDCODE_USER_AGENT = 'antigravity/2.41.1 windows/amd64';
 
 function formatIsoOffset(date) {
   const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -59,7 +61,8 @@ export function normalizeQuotaGroups(groups) {
 
     result[targetKey].displayName = name;
     for (const bucket of group.buckets) {
-      const win = bucket?.window === '5h' ? 'h5' : (bucket?.window === 'weekly' ? 'weekly' : null);
+      const rawWin = bucket?.window || bucket?.refreshWindowLabel || '';
+      const win = rawWin === '5h' ? 'h5' : (rawWin === 'weekly' ? 'weekly' : null);
       if (!win) continue;
       const rawFrac = bucket?.remaining?.case === 'remainingFraction'
         ? bucket.remaining.value
@@ -178,7 +181,70 @@ export async function fetchUserInfo(accessToken, proxyUrl = '') {
   };
 }
 
+function parseTierFromLicenses(licenses) {
+  if (!Array.isArray(licenses) || licenses.length === 0) return '';
+  for (const lic of licenses) {
+    if (lic?.tierDisplayName) return String(lic.tierDisplayName).trim();
+    const ut = String(lic?.userTier || '').toLowerCase();
+    if (ut.includes('ultra')) return 'Google AI Ultra';
+    if (ut.includes('pro')) return 'Google AI Pro';
+    if (ut.includes('plus')) return 'Google AI Plus';
+    if (ut.includes('free')) return 'Free';
+  }
+  return '';
+}
+
 export async function fetchRemoteQuota(accessToken, proxyUrl = '') {
+  const aicodeHeaders = {
+    Authorization: `Bearer ${accessToken}`,
+    'User-Agent': CLOUDCODE_USER_AGENT,
+  };
+
+  let aicodeErrMsg = '';
+  try {
+    const [qRes, licRes] = await Promise.all([
+      httpRequest(AICODE_QUOTA_URL, {
+        method: 'GET',
+        headers: aicodeHeaders,
+        proxyUrl,
+        timeoutMs: 15_000,
+      }),
+      httpRequest(AICODE_LICENSES_URL, {
+        method: 'GET',
+        headers: aicodeHeaders,
+        proxyUrl,
+        timeoutMs: 10_000,
+      }).catch(() => null),
+    ]);
+
+    if (qRes.ok && qRes.json) {
+      const groups = qRes.json?.quotaSummary?.groups || qRes.json?.groups || null;
+      const quota = normalizeQuotaGroups(groups);
+      if (!quota.gemini.weekly && !quota.gemini.h5 && Array.isArray(qRes.json?.buckets)) {
+        const geminiBucket = qRes.json.buckets.find((b) =>
+          String(b?.model?.modelId || '').toLowerCase().includes('gemini')
+          && typeof b?.remainingFraction === 'number',
+        );
+        if (geminiBucket) {
+          const frac = Math.max(0, Math.min(1, geminiBucket.remainingFraction));
+          quota.gemini.weekly = {
+            remainingFraction: frac,
+            remainingPct: Math.round(frac * 1000) / 10,
+            resetTime: typeof geminiBucket.resetTime === 'string' ? geminiBucket.resetTime : null,
+            description: '',
+          };
+        }
+      }
+      const tier = parseTierFromLicenses(licRes?.json?.licenses);
+      return { quota, tier };
+    }
+    if (qRes.status !== 404) {
+      aicodeErrMsg = qRes.json?.error?.message || `HTTP ${qRes.status}`;
+    }
+  } catch (err) {
+    aicodeErrMsg = err?.message || '';
+  }
+
   const headers = {
     Authorization: `Bearer ${accessToken}`,
     'Content-Type': 'application/json',
@@ -213,7 +279,7 @@ export async function fetchRemoteQuota(accessToken, proxyUrl = '') {
   });
 
   if (!q.ok || !q.json) {
-    const errMsg = q.json?.error?.message || `HTTP ${q.status}`;
+    const errMsg = aicodeErrMsg || q.json?.error?.message || `HTTP ${q.status}`;
     throw new Error(`获取配额失败: ${errMsg}`);
   }
 
