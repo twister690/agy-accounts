@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
 $RepoOwner = 'twister690'
 $RepoName = 'agy-accounts'
@@ -32,7 +32,7 @@ try {
   Write-Host "Installed agy-accounts to: $PluginDir" -ForegroundColor Green
   Write-Host 'Next steps:'
   Write-Host '  1. Enable "AGY Accounts" in Antigravity Plugins.'
-  Write-Host '  2. Open the right-hand "账号与额度" pane and click "一键开启" to enable the bottom-left dock card.'
+  Write-Host '  2. Open the right-hand AGY Accounts pane and click the one-click enable button for the bottom-left dock card.'
 } finally {
   if (Test-Path $tmpRoot) {
     Remove-Item -Path $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
