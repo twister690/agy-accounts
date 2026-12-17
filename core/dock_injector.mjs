@@ -247,6 +247,18 @@ function buildInjectedScript(owner) {
       .toast.warn { color: var(--aa-warn); }
       .toast.err { color: var(--aa-low); }
       .toast-msg { min-width: 0; flex: 1; word-break: break-word; }
+      .upd-bar {
+        padding: 6px 10px;
+        font-size: 11px;
+        line-height: 1.3;
+        border-bottom: 1px solid var(--aa-divider);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: color-mix(in srgb, #4285f4 12%, transparent);
+        color: color-mix(in srgb, #4285f4 88%, var(--foreground, #fff));
+      }
 
       .list {
         max-height: min(520px, calc(100vh - 96px));
@@ -666,6 +678,13 @@ function buildInjectedScript(owner) {
              ${state.toast.needsRestart ? `<button type="button" class="switch-btn" data-act="restart">重启</button>` : ''}
            </div>`
         : '';
+      const upd = state.data?.update;
+      const updHtml = upd?.hasUpdate && upd?.latestVersion
+        ? `<div class="upd-bar">
+             <span>发现新版本 v${esc(upd.latestVersion)}</span>
+             <button type="button" class="switch-btn" data-act="apply-update">更新</button>
+           </div>`
+        : '';
 
       const listHtml = accounts.length === 0
         ? `<div class="empty">暂无账号，点击右上角 + 添加</div>`
@@ -722,6 +741,7 @@ function buildInjectedScript(owner) {
               </button>
             </div>
           </div>
+          ${updHtml}
           ${toastHtml}
           <div class="list">${listHtml}</div>
         </div>`;
@@ -747,6 +767,16 @@ function buildInjectedScript(owner) {
           restartBtn.disabled = true;
           restartBtn.textContent = '重启中';
           sendAction({ type: 'restart_app' });
+        };
+      }
+      const updBtn = root.querySelector('[data-act="apply-update"]');
+      if (updBtn) {
+        updBtn.onclick = (e) => {
+          e.stopPropagation();
+          updBtn.disabled = true;
+          updBtn.textContent = '更新中…';
+          setToast('正在下载并安装更新…', 'info', false, 30000);
+          sendAction({ type: 'apply_update' });
         };
       }
       root.querySelectorAll('[data-switch]').forEach((btn) => {

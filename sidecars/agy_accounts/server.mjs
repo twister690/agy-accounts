@@ -21,9 +21,16 @@ const {
   switchToAccount,
 } = await import(pathToFileURL(join(ROOT, 'core', 'switcher.mjs')).href);
 const { startDockInjector } = await import(pathToFileURL(join(ROOT, 'core', 'dock_injector.mjs')).href);
+const {
+  applyPluginUpdate,
+  checkForUpdates,
+  getUpdateState,
+  isUpdateInProgress,
+} = await import(pathToFileURL(join(ROOT, 'core', 'updater.mjs')).href);
 
 let dockInjector = null;
 let bgOAuthPoll = null;
+let bgUpdateTimer = null;
 let isSwitching = false;
 let lastStableState = null;
 
@@ -114,6 +121,7 @@ async function buildStatePayload({ autoCapture = false } = {}) {
     oauth: getOAuthFlowStatus(),
     accounts,
     dockStatus: dockInjector?.status?.() || 'standalone',
+    update: getUpdateState(),
     serverTime: Date.now(),
   };
   if (!isSwitching) {
@@ -223,6 +231,28 @@ async function handleApi(route, method, body = {}) {
     return await patchAntigravityShortcuts();
   }
 
+  if (route === '/api/update/check' && method === 'POST') {
+    const vault = readVault();
+    const proxyUrl = await resolveProxyUrl(vault.settings);
+    const update = await checkForUpdates(proxyUrl, { force: true });
+    const st = await buildStatePayload();
+    return { ...st, update };
+  }
+
+  if (route === '/api/update/apply' && method === 'POST') {
+    const vault = readVault();
+    const proxyUrl = await resolveProxyUrl(vault.settings);
+    const res = await applyPluginUpdate(proxyUrl);
+    const st = await buildStatePayload();
+    if (res.updated) {
+      void dockInjector?.pushState?.(st, { text: `已更新至 v${res.toVersion}，正在重载…`, kind: 'info' });
+      setTimeout(() => {
+        Promise.resolve(dockInjector?.stop?.()).finally(() => process.exit(0));
+      }, 600);
+    }
+    return { ...st, updateResult: res };
+  }
+
   throw new Error(`未知接口: ${method} ${route}`);
 }
 
@@ -283,6 +313,8 @@ async function startSidecar() {
     ['/api/restart-app', 'POST'],
     ['/api/enable-dock', 'POST'],
     ['/api/patch-shortcuts', 'POST'],
+    ['/api/update/check', 'POST'],
+    ['/api/update/apply', 'POST'],
   ];
 
   for (const [route, method] of routes) {
@@ -297,12 +329,15 @@ async function startSidecar() {
       join(ROOT, 'core', 'vault.mjs'),
       join(ROOT, 'core', 'switcher.mjs'),
       join(ROOT, 'core', 'dock_injector.mjs'),
+      join(ROOT, 'core', 'updater.mjs'),
     ],
     () => {
+      if (isUpdateInProgress()) return;
       stopWatch();
       if (bgOAuthPoll) clearInterval(bgOAuthPoll);
       if (bgSyncTimer) clearTimeout(bgSyncTimer);
       if (bgActiveTimer) clearInterval(bgActiveTimer);
+      if (bgUpdateTimer) clearInterval(bgUpdateTimer);
       Promise.resolve(dockInjector?.stop?.()).finally(() => process.exit(0));
     },
   );
@@ -389,6 +424,38 @@ async function startSidecar() {
       await restartAntigravityApp();
       return { toast: { text: '正在带参数重启 Antigravity…', kind: 'info' } };
     }
+
+    if (type === 'check_update') {
+      const upd = await checkForUpdates(proxyUrl, { force: true });
+      const st = await buildStatePayload();
+      return {
+        state: st,
+        toast: {
+          text: upd.hasUpdate
+            ? `发现新版本 v${upd.latestVersion}`
+            : (upd.status === 'error' ? (upd.error || '检查更新失败') : `已是最新版本 v${upd.currentVersion}`),
+          kind: upd.status === 'error' ? 'warn' : 'info',
+        },
+      };
+    }
+
+    if (type === 'apply_update') {
+      const res = await applyPluginUpdate(proxyUrl);
+      const st = await buildStatePayload();
+      if (res.updated) {
+        setTimeout(() => {
+          Promise.resolve(dockInjector?.stop?.()).finally(() => process.exit(0));
+        }, 600);
+        return {
+          state: st,
+          toast: { text: `已更新至 v${res.toVersion}，正在重载…`, kind: 'info' },
+        };
+      }
+      return {
+        state: st,
+        toast: { text: `已是最新版本 v${res.toVersion}`, kind: 'info' },
+      };
+    }
     return null;
   };
 
@@ -427,6 +494,21 @@ async function startSidecar() {
     bgSyncTimer.unref?.();
   };
   scheduleBgFullSync();
+
+  const runSilentUpdateCheck = async () => {
+    try {
+      const v = readVault();
+      const proxyUrl = await resolveProxyUrl(v.settings);
+      const upd = await checkForUpdates(proxyUrl);
+      if (upd.hasUpdate && dockInjector?.status?.() === 'connected') {
+        const st = await buildStatePayload();
+        void dockInjector?.pushState?.(st);
+      }
+    } catch {}
+  };
+  setTimeout(() => { void runSilentUpdateCheck(); }, 5000).unref?.();
+  bgUpdateTimer = setInterval(() => { void runSilentUpdateCheck(); }, 6 * 60 * 60_000);
+  bgUpdateTimer.unref?.();
 
   await app.run();
 }

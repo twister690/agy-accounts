@@ -597,6 +597,31 @@
       gap: 4px;
     }
     .footer-link:hover { color: var(--aa-fg); }
+    .footer-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .upd-btn {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid color-mix(in srgb, var(--aa-fg) 12%, transparent);
+      background: color-mix(in srgb, var(--aa-fg) 5%, transparent);
+      color: var(--aa-text-2);
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .upd-btn:hover:not(:disabled) {
+      color: var(--aa-fg);
+      background: color-mix(in srgb, var(--aa-fg) 11%, transparent);
+    }
+    .upd-btn.has-update {
+      color: color-mix(in srgb, #4285f4 88%, var(--aa-fg, #fff));
+      border-color: color-mix(in srgb, #4285f4 45%, transparent);
+      background: color-mix(in srgb, #4285f4 15%, transparent);
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
@@ -742,7 +767,10 @@
       <button id="footer-proxy-btn" type="button" class="footer-link" title="点击修改代理设置">
         <span id="footer-proxy-text">代理检测中…</span>
       </button>
-      <span id="footer-sync-text">未同步</span>
+      <div class="footer-right">
+        <span id="footer-sync-text">未同步</span>
+        <button id="footer-update-btn" type="button" class="upd-btn" title="检查插件更新">检查更新</button>
+      </div>
     </footer>
   </div>
 
@@ -758,6 +786,9 @@
       fullSyncTimer: null,
       lastFullSyncAt: 0,
       cdpDismissed: false,
+      updateDismissed: false,
+      busyUpdateCheck: false,
+      busyUpdateApply: false,
       needsRestart: false,
       banner: null,
     };
@@ -1087,6 +1118,84 @@
       const mm = String(d.getMinutes()).padStart(2, '0');
       const ss = String(d.getSeconds()).padStart(2, '0');
       $('footer-sync-text').textContent = `${syncMin > 0 ? `自动 ${syncMin}m` : '手动'} · 同步于 ${hh}:${mm}:${ss}`;
+
+      const updBtn = $('footer-update-btn');
+      if (updBtn) {
+        const upd = data.update || {};
+        const ver = upd.currentVersion ? `v${upd.currentVersion}` : '';
+        updBtn.classList.toggle('has-update', Boolean(upd.hasUpdate));
+        if (state.busyUpdateApply || upd.status === 'updating') {
+          updBtn.disabled = true;
+          updBtn.textContent = '更新中…';
+        } else if (state.busyUpdateCheck || upd.status === 'checking') {
+          updBtn.disabled = true;
+          updBtn.textContent = '检查中…';
+        } else if (upd.hasUpdate && upd.latestVersion) {
+          updBtn.disabled = false;
+          updBtn.textContent = `${ver} → 更新 v${upd.latestVersion}`;
+          updBtn.title = `点击立即更新至 v${upd.latestVersion}`;
+        } else {
+          updBtn.disabled = false;
+          updBtn.textContent = ver ? `${ver} · 检查更新` : '检查更新';
+          updBtn.title = '点击检查 GitHub 最新版本';
+        }
+      }
+    }
+
+    async function checkPluginUpdate() {
+      if (state.busyUpdateCheck || state.busyUpdateApply) return;
+      state.busyUpdateCheck = true;
+      renderFooter();
+      try {
+        const res = await api('/api/update/check', 'POST', {});
+        if (!res?.ok) {
+          showBanner(res?.error || '检查更新失败', 'err', [{ label: '好', onClick: clearBanner }]);
+          return;
+        }
+        state.data = res;
+        state.updateDismissed = false;
+        const upd = res.update || {};
+        renderAll();
+        if (upd.status === 'error') {
+          showBanner(`检查更新失败：${upd.error || '网络异常'}`, 'warn', [{ label: '好', onClick: clearBanner }]);
+        } else if (!upd.hasUpdate) {
+          const btn = $('footer-update-btn');
+          if (btn) btn.textContent = `v${upd.currentVersion} · 已是最新`;
+          setTimeout(() => renderFooter(), 2200);
+        }
+      } catch (err) {
+        showBanner(err?.message || '检查更新失败', 'err', [{ label: '好', onClick: clearBanner }]);
+      } finally {
+        state.busyUpdateCheck = false;
+        renderFooter();
+      }
+    }
+
+    async function applyPluginUpdateNow() {
+      if (state.busyUpdateApply) return;
+      state.busyUpdateApply = true;
+      renderFooter();
+      showBanner('正在从 GitHub 下载并校验更新包…', 'info', []);
+      try {
+        const res = await api('/api/update/apply', 'POST', {});
+        if (!res?.ok) {
+          showBanner(res?.error || '更新失败', 'err', [{ label: '好', onClick: clearBanner }]);
+          return;
+        }
+        state.data = res;
+        const ur = res.updateResult || {};
+        if (ur.updated) {
+          showBanner(`已更新至 v${ur.toVersion}，正在热重载面板…`, 'info', []);
+          setTimeout(() => { location.reload(); }, 2200);
+        } else {
+          showBanner(`当前已是最新版本 v${ur.toVersion || res.update?.currentVersion}`, 'info', [{ label: '好', onClick: clearBanner }]);
+        }
+      } catch (err) {
+        showBanner(err?.message || '更新失败', 'err', [{ label: '好', onClick: clearBanner }]);
+      } finally {
+        state.busyUpdateApply = false;
+        renderFooter();
+      }
     }
 
     async function triggerRestartApp(btn) {
@@ -1165,6 +1274,16 @@
               onClick: (e) => triggerRestartApp(e?.currentTarget),
             },
             { label: '稍后手动重启', onClick: clearBanner },
+          ],
+        );
+      } else if (state.data?.update?.hasUpdate && !state.updateDismissed && !state.banner) {
+        const upd = state.data.update;
+        showBanner(
+          `发现新版本 v${upd.latestVersion}（当前 v${upd.currentVersion}）`,
+          'info',
+          [
+            { label: '立即更新', primary: true, onClick: applyPluginUpdateNow },
+            { label: '稍后', onClick: () => { state.updateDismissed = true; clearBanner(); } },
           ],
         );
       }
@@ -1559,6 +1678,14 @@
         }
       };
     });
+
+    $('footer-update-btn').onclick = () => {
+      if (state.data?.update?.hasUpdate) {
+        void applyPluginUpdateNow();
+      } else {
+        void checkPluginUpdate();
+      }
+    };
 
     loadState();
   </script>

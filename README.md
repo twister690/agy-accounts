@@ -37,7 +37,7 @@ irm https://raw.githubusercontent.com/twister690/agy-accounts/main/install.ps1 |
 
 ### 方式二：下载 Release 压缩包
 
-1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载最新版压缩包（如 `agy-accounts-v1.0.2.zip`）。
+1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载最新版压缩包（如 `agy-accounts-v1.0.3.zip`）。
 2. 解压后将 `agy-accounts` 文件夹放入 `%USERPROFILE%\.gemini\config\plugins\agy-accounts`。
 3. 在 Antigravity 插件列表启用 **AGY Accounts**。
 
@@ -71,6 +71,7 @@ agy-accounts/
 │  ├─ oauth.mjs                # OAuth 授权与 Gemini / Claude 额度拉取
 │  ├─ proxy.mjs                # 系统代理探测与 HTTP 请求封装
 │  ├─ switcher.mjs             # 凭据切换、LS 热重载与快捷方式修补
+│  ├─ updater.mjs              # 面板内检查更新与安全原子热更新
 │  ├─ vault.mjs                # 本地 vault.json 原子读写
 │  └─ wincred.ps1              # Windows 凭据管理器读写脚本
 ├─ sidecars/agy_accounts/
@@ -81,6 +82,10 @@ agy-accounts/
 ```
 
 ## 更新日志
+
+### v1.0.3 (2026-12-17)
+- 新增面板内自动/手动检查更新与一键安全热更新功能（侧边栏底部 `检查更新` 按钮 + 顶部更新横幅 + 左下角浮层轻量更新条）。
+- 支持通过系统代理 / 自定义代理下载 Release 压缩包，GitHub API 匿名限流时自动降级读取 `raw.githubusercontent.com`；更新前校验包完整性并备份旧文件，失败自动回滚，完成后自动热重载无需重启 Antigravity，且不触碰本地 `vault.json`。
 
 ### v1.0.2 (2026-12-16)
 - 修复 Antigravity `2.41.1` 新版 Unified OAuth Token 刷新配额报 `#3501`（`You do not have a valid license of this product`）的问题。

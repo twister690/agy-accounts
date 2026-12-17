@@ -1,7 +1,7 @@
 {
   "name": "agy-accounts",
   "displayName": "AGY Accounts",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "在 Antigravity 2.0 侧边栏直接管理多个 Google 账号、实时查看 Gemini / Claude 5h 与周额度并一键切换登录态。",
   "logo": "assets/logo.svg"
 }

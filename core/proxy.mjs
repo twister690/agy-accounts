@@ -140,6 +140,8 @@ export async function httpRequest(urlStr, options = {}) {
     body = undefined,
     proxyUrl = '',
     timeoutMs = 15_000,
+    binary = false,
+    maxRedirects = 0,
   } = options;
 
   const target = new URL(urlStr);
@@ -196,14 +198,44 @@ export async function httpRequest(urlStr, options = {}) {
       res.on('end', () => {
         if (settled) return;
         settled = true;
-        const text = Buffer.concat(chunks).toString('utf8');
+        const buf = Buffer.concat(chunks);
+        const status = res.statusCode || 0;
+        const loc = res.headers?.location;
+        if ([301, 302, 303, 307, 308].includes(status) && loc && maxRedirects > 0) {
+          const nextUrl = new URL(loc, urlStr).href;
+          const nextHeaders = { ...headers };
+          for (const k of Object.keys(nextHeaders)) {
+            if (k.toLowerCase() === 'host' || k.toLowerCase() === 'content-length') {
+              delete nextHeaders[k];
+            }
+          }
+          httpRequest(nextUrl, {
+            ...options,
+            headers: nextHeaders,
+            method: status === 303 ? 'GET' : method,
+            body: status === 303 ? undefined : body,
+            maxRedirects: maxRedirects - 1,
+          }).then(resolve, reject);
+          return;
+        }
+        if (binary) {
+          resolve({
+            status,
+            ok: status >= 200 && status < 300,
+            headers: res.headers,
+            buffer: buf,
+            text: '',
+            json: null,
+          });
+          return;
+        }
+        const text = buf.toString('utf8');
         let json = null;
         try {
           json = text ? JSON.parse(text) : null;
         } catch {
           json = null;
         }
-        const status = res.statusCode || 0;
         resolve({
           status,
           ok: status >= 200 && status < 300,
