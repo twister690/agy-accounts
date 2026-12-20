@@ -27,12 +27,11 @@ const OAUTH_SCOPES = [
 
 const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo';
-const QUOTA_URL = 'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary';
-const AVAILABLE_MODELS_URL = 'https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels';
-const LOAD_CODE_ASSIST_URL = 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist';
+const DAILY_CLOUDCODE_BASE = 'https://daily-cloudcode-pa.googleapis.com';
+const PROD_CLOUDCODE_BASE = 'https://cloudcode-pa.googleapis.com';
 const AICODE_QUOTA_URL = 'https://aicode.googleapis.com/v1alpha:fetchQuotaStatus';
 const AICODE_LICENSES_URL = 'https://aicode.googleapis.com/v1alpha:fetchLicenses';
-const CLOUDCODE_USER_AGENT = 'antigravity/2.41.1 windows/amd64';
+const CLOUDCODE_USER_AGENT = 'antigravity/hub/2.41.2 (os_type=windows; arch=amd64; aidev_client; auth_method=consumer)';
 
 function formatIsoOffset(date) {
   const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -195,27 +194,115 @@ function parseTierFromLicenses(licenses) {
 }
 
 export async function fetchRemoteQuota(accessToken, proxyUrl = '') {
+  const baseHeaders = {
+    Authorization: `Bearer ${accessToken}`,
+    'Content-Type': 'application/json',
+    'User-Agent': CLOUDCODE_USER_AGENT,
+  };
+  const consumerHeaders = {
+    ...baseHeaders,
+    'X-Aicode-Account-Track': 'consumer',
+  };
   const aicodeHeaders = {
     Authorization: `Bearer ${accessToken}`,
     'User-Agent': CLOUDCODE_USER_AGENT,
+    'X-Aicode-Account-Track': 'consumer',
   };
+
+  const [assistRes, licRes] = await Promise.all([
+    httpRequest(`${DAILY_CLOUDCODE_BASE}/v1internal:loadCodeAssist`, {
+      method: 'POST',
+      headers: consumerHeaders,
+      body: JSON.stringify({
+        metadata: { ideType: 'ANTIGRAVITY' },
+      }),
+      proxyUrl,
+      timeoutMs: 10_000,
+    }).catch(() => null),
+    httpRequest(AICODE_LICENSES_URL, {
+      method: 'GET',
+      headers: aicodeHeaders,
+      proxyUrl,
+      timeoutMs: 10_000,
+    }).catch(() => null),
+  ]);
+
+  const assist = assistRes?.ok && assistRes?.json ? assistRes.json : null;
+  const project = typeof assist?.cloudaicompanionProject === 'string'
+    ? assist.cloudaicompanionProject.trim()
+    : '';
+  const tier = assist?.paidTier?.name
+    || parseTierFromLicenses(licRes?.json?.licenses)
+    || (assist?.currentTier?.id === 'free-tier' ? 'Free' : assist?.currentTier?.name || '');
+
+  const summaryBody = JSON.stringify(project ? { project } : {});
+  const attempts = [
+    { base: DAILY_CLOUDCODE_BASE, headers: consumerHeaders },
+    { base: PROD_CLOUDCODE_BASE, headers: consumerHeaders },
+    { base: DAILY_CLOUDCODE_BASE, headers: baseHeaders },
+  ];
+
+  let ccpaErrMsg = '';
+  for (const attempt of attempts) {
+    try {
+      const q = await httpRequest(`${attempt.base}/v1internal:retrieveUserQuotaSummary`, {
+        method: 'POST',
+        headers: attempt.headers,
+        body: summaryBody,
+        proxyUrl,
+        timeoutMs: 15_000,
+      });
+
+      if (q.ok && q.json?.groups) {
+        const quota = normalizeQuotaGroups(q.json.groups);
+        if (!quota.gemini.weekly && !quota.gemini.h5) {
+          try {
+            const mRes = await httpRequest(`${attempt.base}/v1internal:fetchAvailableModels`, {
+              method: 'POST',
+              headers: attempt.headers,
+              body: summaryBody,
+              proxyUrl,
+              timeoutMs: 12_000,
+            });
+            const models = mRes.ok && mRes.json?.models && typeof mRes.json.models === 'object' ? mRes.json.models : null;
+            if (models) {
+              const geminiEntry = Object.entries(models).find(([k, v]) =>
+                k.toLowerCase().includes('gemini') && typeof v?.quotaInfo?.remainingFraction === 'number',
+              );
+              if (geminiEntry) {
+                const qi = geminiEntry[1].quotaInfo;
+                const frac = Math.max(0, Math.min(1, qi.remainingFraction));
+                quota.gemini.weekly = {
+                  remainingFraction: frac,
+                  remainingPct: Math.round(frac * 1000) / 10,
+                  resetTime: typeof qi.resetTime === 'string' ? qi.resetTime : null,
+                  description: '',
+                };
+              }
+            }
+          } catch {}
+        }
+        return { quota, tier };
+      }
+
+      if (!ccpaErrMsg) {
+        ccpaErrMsg = q.json?.error?.message || `HTTP ${q.status}`;
+      }
+    } catch (err) {
+      if (!ccpaErrMsg) {
+        ccpaErrMsg = err?.message || '';
+      }
+    }
+  }
 
   let aicodeErrMsg = '';
   try {
-    const [qRes, licRes] = await Promise.all([
-      httpRequest(AICODE_QUOTA_URL, {
-        method: 'GET',
-        headers: aicodeHeaders,
-        proxyUrl,
-        timeoutMs: 15_000,
-      }),
-      httpRequest(AICODE_LICENSES_URL, {
-        method: 'GET',
-        headers: aicodeHeaders,
-        proxyUrl,
-        timeoutMs: 10_000,
-      }).catch(() => null),
-    ]);
+    const qRes = await httpRequest(AICODE_QUOTA_URL, {
+      method: 'GET',
+      headers: aicodeHeaders,
+      proxyUrl,
+      timeoutMs: 15_000,
+    });
 
     if (qRes.ok && qRes.json) {
       const groups = qRes.json?.quotaSummary?.groups || qRes.json?.groups || null;
@@ -235,87 +322,14 @@ export async function fetchRemoteQuota(accessToken, proxyUrl = '') {
           };
         }
       }
-      const tier = parseTierFromLicenses(licRes?.json?.licenses);
       return { quota, tier };
     }
-    if (qRes.status !== 404) {
-      aicodeErrMsg = qRes.json?.error?.message || `HTTP ${qRes.status}`;
-    }
+    aicodeErrMsg = qRes.json?.error?.message || `HTTP ${qRes.status}`;
   } catch (err) {
     aicodeErrMsg = err?.message || '';
   }
 
-  const headers = {
-    Authorization: `Bearer ${accessToken}`,
-    'Content-Type': 'application/json',
-    'User-Agent': CLOUDCODE_USER_AGENT,
-  };
-
-  let project = '';
-  let tier = '';
-  try {
-    const assistRes = await httpRequest(LOAD_CODE_ASSIST_URL, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        metadata: { ideType: 'ANTIGRAVITY' },
-      }),
-      proxyUrl,
-      timeoutMs: 10_000,
-    });
-    if (assistRes.ok && assistRes.json) {
-      const a = assistRes.json;
-      project = typeof a?.cloudaicompanionProject === 'string' ? a.cloudaicompanionProject.trim() : '';
-      tier = a?.paidTier?.name || (a?.currentTier?.id === 'free-tier' ? 'Free' : a?.currentTier?.name || '');
-    }
-  } catch {}
-
-  const q = await httpRequest(QUOTA_URL, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(project ? { project } : {}),
-    proxyUrl,
-    timeoutMs: 15_000,
-  });
-
-  if (!q.ok || !q.json) {
-    const errMsg = aicodeErrMsg || q.json?.error?.message || `HTTP ${q.status}`;
-    throw new Error(`获取配额失败: ${errMsg}`);
-  }
-
-  const quota = normalizeQuotaGroups(q.json.groups);
-  if (!quota.gemini.weekly && !quota.gemini.h5) {
-    try {
-      const mRes = await httpRequest(AVAILABLE_MODELS_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(project ? { project } : {}),
-        proxyUrl,
-        timeoutMs: 12_000,
-      });
-      const models = mRes.ok && mRes.json?.models && typeof mRes.json.models === 'object' ? mRes.json.models : null;
-      if (models) {
-        const geminiEntry = Object.entries(models).find(([k, v]) =>
-          k.toLowerCase().includes('gemini') && typeof v?.quotaInfo?.remainingFraction === 'number',
-        );
-        if (geminiEntry) {
-          const qi = geminiEntry[1].quotaInfo;
-          const frac = Math.max(0, Math.min(1, qi.remainingFraction));
-          quota.gemini.weekly = {
-            remainingFraction: frac,
-            remainingPct: Math.round(frac * 1000) / 10,
-            resetTime: typeof qi.resetTime === 'string' ? qi.resetTime : null,
-            description: '',
-          };
-        }
-      }
-    } catch {}
-  }
-
-  return {
-    quota,
-    tier,
-  };
+  throw new Error(`获取配额失败: ${ccpaErrMsg || aicodeErrMsg || '未知错误'}`);
 }
 
 export async function callLocalLsRpc(method, body = {}, timeoutMs = 8000) {

@@ -37,7 +37,7 @@ irm https://raw.githubusercontent.com/twister690/agy-accounts/main/install.ps1 |
 
 ### 方式二：下载 Release 压缩包
 
-1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载最新版压缩包（如 `agy-accounts-v1.0.3.zip`）。
+1. 前往 [Releases](https://github.com/twister690/agy-accounts/releases) 下载最新版压缩包（如 `agy-accounts-v1.0.4.zip`）。
 2. 解压后将 `agy-accounts` 文件夹放入 `%USERPROFILE%\.gemini\config\plugins\agy-accounts`。
 3. 在 Antigravity 插件列表启用 **AGY Accounts**。
 
@@ -82,6 +82,10 @@ agy-accounts/
 ```
 
 ## 更新日志
+
+### v1.0.4 (2026-12-20)
+- 修复非当前活跃账号的 Gemini 5h 与周额度一直显示假 `100%`（以及伪重置时间）的问题。
+- 配额主查询切换回 `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary`（`cloudcode-pa` 与 `aicode` 作为兜底），并补齐 Antigravity `2.41.2` 所需的 `X-Aicode-Account-Track: consumer` 与 Hub `User-Agent` 请求头，同时兼容 Unified 与 Legacy Token，精准获取 Gemini 4（Neon / Carbon / Helium / Hydrogen）与 Claude 实时配额。
 
 ### v1.0.3 (2026-12-17)
 - 新增面板内自动/手动检查更新与一键安全热更新功能（侧边栏底部 `检查更新` 按钮 + 顶部更新横幅 + 左下角浮层轻量更新条）。
